@@ -1,0 +1,939 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>NEON FLUX TAC — RPS First + No-Tie Tic-Tac-Toe</title>
+  <style>
+    :root{
+      --bg0:#030513; --bg1:#070a22;
+      --txt:rgba(245,250,255,.95); --muted:rgba(245,250,255,.72);
+      --cyan:#24f6ff; --mag:#b25bff; --lime:#7dff9c; --red:#ff4a7a; --amber:#ffd28a;
+      --panel:rgba(8,12,34,.64); --line:rgba(255,255,255,.12); --r:18px;
+      --shadow:0 20px 70px rgba(0,0,0,.50);
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; color:var(--txt);
+      font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+      background:
+        radial-gradient(900px 520px at 18% 18%, rgba(36,246,255,.14), transparent 60%),
+        radial-gradient(900px 520px at 82% 12%, rgba(178,91,255,.12), transparent 60%),
+        radial-gradient(900px 560px at 55% 88%, rgba(125,255,156,.10), transparent 60%),
+        linear-gradient(180deg, var(--bg0), var(--bg1));
+      overflow-x:hidden;
+    }
+    .aurora{
+      position:fixed; inset:-60px; z-index:-4;
+      background:
+        radial-gradient(720px 280px at 22% 28%, rgba(36,246,255,.20), transparent 60%),
+        radial-gradient(680px 260px at 78% 18%, rgba(178,91,255,.16), transparent 60%),
+        radial-gradient(680px 260px at 55% 84%, rgba(125,255,156,.12), transparent 60%);
+      filter:blur(18px); opacity:.85;
+      animation: drift 10.5s ease-in-out infinite alternate;
+    }
+    @keyframes drift{0%{transform:translate(-14px,-10px) scale(1)}100%{transform:translate(14px,12px) scale(1.03)}}
+    .scanlines{
+      position:fixed; inset:0; z-index:-2; pointer-events:none;
+      background:repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0px, rgba(0,0,0,0) 3px, rgba(0,0,0,.12) 4px);
+      mix-blend-mode:overlay; opacity:.34;
+    }
+
+    header{
+      position:sticky; top:0; z-index:10;
+      background:rgba(6,10,34,.55); backdrop-filter:blur(12px);
+      border-bottom:1px solid rgba(255,255,255,.10);
+      padding:14px 14px;
+    }
+    .wrap{max-width:1100px;margin:0 auto}
+    h1{
+      margin:0; font-size:18px; letter-spacing:.6px; text-transform:uppercase;
+      text-shadow:0 0 14px rgba(36,246,255,.18), 0 0 18px rgba(178,91,255,.15);
+    }
+    .sub{margin-top:6px;color:var(--muted);font-size:13px;line-height:1.35}
+
+    main{max-width:1100px;margin:0 auto;padding:14px;display:grid;gap:12px}
+    .grid{display:grid;gap:12px;grid-template-columns:1fr}
+    @media(min-width:980px){.grid{grid-template-columns:1.2fr .8fr}}
+
+    .card{
+      background:var(--panel); border:1px solid rgba(255,255,255,.12);
+      border-radius:var(--r); padding:14px; box-shadow:var(--shadow);
+      position:relative; overflow:hidden;
+    }
+    .card::before{
+      content:""; position:absolute; inset:-2px; pointer-events:none; filter:blur(10px); opacity:.9;
+      background:
+        radial-gradient(520px 160px at 18% 10%, rgba(36,246,255,.16), transparent 60%),
+        radial-gradient(520px 160px at 82% 0%, rgba(178,91,255,.12), transparent 60%),
+        radial-gradient(620px 160px at 50% 100%, rgba(125,255,156,.09), transparent 60%);
+    }
+    .card>*{position:relative}
+
+    .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+    .row>*{flex:1;min-width:170px}
+    label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+
+    select,button{
+      border-radius:14px; border:1px solid rgba(255,255,255,.14);
+      background:rgba(5,8,28,.68); color:var(--txt); outline:none;
+      padding:12px 12px;
+    }
+    button{
+      cursor:pointer; font-weight:950; letter-spacing:.35px; text-transform:uppercase;
+      background:linear-gradient(135deg, rgba(36,246,255,.55), rgba(178,91,255,.50));
+      box-shadow:0 14px 34px rgba(0,0,0,.35);
+      transition:transform .12s ease, filter .18s ease;
+    }
+    button:hover{transform:translateY(-1px);filter:brightness(1.08)}
+    button:active{transform:translateY(0) scale(.99)}
+    button:disabled{opacity:.55;cursor:not-allowed;transform:none;box-shadow:none}
+    .btnGhost{background:linear-gradient(135deg, rgba(36,246,255,.25), rgba(255,255,255,.08))}
+
+    .hud{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+    .pill{
+      display:inline-flex;align-items:center;gap:8px;
+      padding:8px 10px;border-radius:999px;font-size:12px;
+      background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);
+      box-shadow:0 0 0 1px rgba(36,246,255,.05) inset;
+    }
+    .pill strong{font-weight:900}
+
+    .boardWrap{display:grid;place-items:center;padding:10px}
+    canvas#board{
+      width:min(520px,100%);
+      aspect-ratio:1/1;
+      border-radius:16px;
+      border:1px solid rgba(255,255,255,.12);
+      background:rgba(0,0,0,.18);
+    }
+
+    .log{
+      font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+      font-size:12px;line-height:1.45;max-height:320px;overflow:auto;
+      padding:12px;border-radius:14px;border:1px solid rgba(255,255,255,.10);background:rgba(0,0,0,.22);
+    }
+    .good{color:var(--lime)} .bad{color:var(--red)} .warn{color:var(--amber)}
+
+    .toast{
+      position:fixed;left:50%;top:74px;transform:translateX(-50%);
+      z-index:55;padding:10px 14px;border-radius:999px;
+      background:rgba(6,10,34,.65);border:1px solid rgba(255,255,255,.16);
+      backdrop-filter:blur(12px);box-shadow:0 18px 50px rgba(0,0,0,.42);
+      font-size:13px;opacity:0;pointer-events:none;
+    }
+    .toast.show{animation:toastPop 1.25s ease-out both}
+    @keyframes toastPop{
+      0%{opacity:0;transform:translateX(-50%) translateY(-6px) scale(.985)}
+      16%{opacity:1;transform:translateX(-50%) translateY(0) scale(1)}
+      82%{opacity:1}
+      100%{opacity:0;transform:translateX(-50%) translateY(-7px) scale(.99)}
+    }
+
+    /* Endgame overlay only */
+    .overlay{
+      position:fixed; inset:0; z-index:90; display:none;
+      align-items:center; justify-content:center; padding:16px;
+      background:rgba(0,0,0,.55); backdrop-filter:blur(12px);
+    }
+    .overlay.show{display:flex}
+    .overlayCard{
+      width:min(900px,100%); border-radius:22px; padding:16px;
+      border:1px solid rgba(255,255,255,.16); background:rgba(6,10,34,.74);
+      box-shadow:0 28px 80px rgba(0,0,0,.55); text-align:center;
+      animation:pop .6s ease-out both;
+    }
+    @keyframes pop{from{opacity:0;transform:translateY(18px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+    .overlayTitle{
+      margin:0; font-size:22px; font-weight:1000; letter-spacing:.6px; text-transform:uppercase;
+      text-shadow:0 0 14px rgba(36,246,255,.28), 0 0 18px rgba(178,91,255,.22);
+    }
+    .overlayText{margin:10px 0 0;color:var(--muted);font-size:13px;line-height:1.4}
+    .overlayRow{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;justify-content:center}
+    .overlayRow button{max-width:260px}
+
+    /* RPS panel (NOT full-screen) */
+    .rpsPane{
+      background:rgba(0,0,0,.22);
+      border:1px solid rgba(255,255,255,.12);
+      border-radius:16px;
+      padding:12px;
+    }
+    .rpsGrid{display:grid;gap:12px;grid-template-columns:1fr;align-items:center;margin-top:10px}
+    @media(min-width:860px){.rpsGrid{grid-template-columns:1fr 1fr}}
+    .rpsTop{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
+    .rpsChoiceRow{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;justify-content:center}
+    .rpsBtn{flex:1; min-width:140px; font-size:14px; position:relative;}
+    .emoji{font-size:34px; display:block; margin-bottom:4px; filter:drop-shadow(0 0 10px rgba(36,246,255,.22));}
+    .rpsStage{
+      height:160px; display:grid; place-items:center; position:relative; overflow:hidden;
+      border-radius:14px; border:1px solid rgba(255,255,255,.10);
+      background:
+        radial-gradient(280px 120px at 50% 40%, rgba(36,246,255,.10), transparent 60%),
+        radial-gradient(280px 120px at 50% 80%, rgba(178,91,255,.08), transparent 60%),
+        rgba(0,0,0,.20);
+    }
+    .hands{display:flex; gap:26px; align-items:center; justify-content:center; font-size:64px;}
+    .hand{filter:drop-shadow(0 0 18px rgba(36,246,255,.18)); transform-origin:50% 60%;}
+    .shake .hand{animation: shake 0.6s ease-in-out 0s 3;}
+    @keyframes shake{
+      0%{ transform: translateY(0) rotate(0deg) scale(1); }
+      30%{ transform: translateY(10px) rotate(-8deg) scale(1.03); }
+      60%{ transform: translateY(-6px) rotate(6deg) scale(1.02); }
+      100%{ transform: translateY(0) rotate(0deg) scale(1); }
+    }
+    .burst{position:absolute; inset:0; pointer-events:none; opacity:0;
+      background:
+        radial-gradient(220px 120px at 50% 50%, rgba(125,255,156,.20), transparent 60%),
+        radial-gradient(220px 120px at 50% 50%, rgba(255,74,122,.14), transparent 62%);
+    }
+    .burst.go{ animation: burst 0.55s ease-out both; }
+    @keyframes burst{
+      0%{ opacity:0; transform:scale(.98); }
+      35%{ opacity:1; transform:scale(1.03); }
+      100%{ opacity:0; transform:scale(1.08); }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="aurora"></div>
+  <div class="scanlines"></div>
+  <div class="toast" id="toast"></div>
+
+  <div class="overlay" id="endOverlay">
+    <div class="overlayCard">
+      <h2 class="overlayTitle" id="endTitle">VICTORY SIGNAL</h2>
+      <p class="overlayText" id="endText">—</p>
+      <div class="overlayRow">
+        <button id="playAgainBtn">Play Again (RPS)</button>
+        <button id="closeEndBtn" class="btnGhost">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <header>
+    <div class="wrap">
+      <h1>NEON FLUX TAC — No-Tie Strategy Tic-Tac-Toe</h1>
+      <div class="sub">
+        First move is decided by <b>Rock Paper Scissors</b>. Then play the no-tie variant:
+        you only keep <b>3 marks</b> — placing a 4th <b>evaporates</b> your oldest.
+      </div>
+      <div class="hud" id="hud"></div>
+    </div>
+  </header>
+
+  <main class="grid">
+    <section class="card">
+      <div class="row">
+        <div>
+          <label for="mode">Mode</label>
+          <select id="mode">
+            <option value="pvp">Player vs Player</option>
+            <option value="ai" selected>Player vs AI</option>
+          </select>
+        </div>
+        <div>
+          <label>&nbsp;</label>
+          <button id="rpsBtn">Play RPS to Decide First</button>
+        </div>
+        <div>
+          <label>&nbsp;</label>
+          <button id="resetBtn" class="btnGhost">Reset Board</button>
+        </div>
+      </div>
+
+      <!-- RPS PANEL (always visible, does NOT hide board) -->
+      <div class="rpsPane" style="margin-top:12px">
+        <div class="pill">
+          <strong>RPS Status:</strong>
+          <span id="rpsStatus" style="opacity:.85;">Not decided — play RPS.</span>
+        </div>
+
+        <div class="rpsGrid">
+          <div>
+            <div class="rpsTop">
+              <div class="pill"><strong>You:</strong> <span id="rpsYou">0</span></div>
+              <div class="pill"><strong>AI:</strong> <span id="rpsAI">0</span></div>
+              <div class="pill"><strong>First:</strong> <span id="firstOut">—</span></div>
+            </div>
+
+            <div class="rpsChoiceRow">
+              <button class="rpsBtn" id="btnRock"><span class="emoji">🪨</span>ROCK</button>
+              <button class="rpsBtn" id="btnPaper"><span class="emoji">📄</span>PAPER</button>
+              <button class="rpsBtn" id="btnScissors"><span class="emoji">✂️</span>SCISSORS</button>
+            </div>
+
+            <div class="hud" style="justify-content:center;margin-top:10px">
+              <span class="pill"><strong>Win once</strong> to start. Ties replay.</span>
+              <button id="skipBtn" class="btnGhost" style="max-width:260px;">Skip (random first)</button>
+            </div>
+          </div>
+
+          <div>
+            <div class="pill"><strong>RPS Arena</strong> <span style="opacity:.75;">shake + reveal</span></div>
+            <div style="height:10px"></div>
+            <div class="rpsStage" id="rpsStage">
+              <div class="burst" id="rpsBurst"></div>
+              <div class="hands" id="hands">
+                <div class="hand" id="handYou">✊</div>
+                <div class="hand" id="handAi">✊</div>
+              </div>
+            </div>
+            <div class="hud" style="justify-content:center;margin-top:10px">
+              <span class="pill"><strong>Result:</strong> <span id="rpsResult">—</span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="boardWrap">
+        <!-- ✅ Board is always visible -->
+        <canvas id="board" width="600" height="600" aria-label="Neon Flux Tac board"></canvas>
+      </div>
+
+      <div class="hud" style="justify-content:center;">
+        <span class="pill"><strong>Rule:</strong> 4th mark deletes your oldest mark</span>
+        <span class="pill"><strong>Win:</strong> 3-in-a-row</span>
+        <span class="pill"><strong>Tip:</strong> “Evap” can break your own blocks on purpose</span>
+      </div>
+    </section>
+
+    <aside class="card">
+      <div class="pill"><strong>Status</strong> <span id="status" style="opacity:.85;">—</span></div>
+      <div class="hud" style="margin-top:10px">
+        <span class="pill"><strong>X marks:</strong> <span id="xCount">0</span>/3</span>
+        <span class="pill"><strong>O marks:</strong> <span id="oCount">0</span>/3</span>
+        <span class="pill"><strong>Moves:</strong> <span id="moveCount">0</span></span>
+      </div>
+
+      <div style="height:12px"></div>
+      <div class="pill"><strong>Game Log</strong> <span style="opacity:.75;">(use as process notes)</span></div>
+      <div class="log" id="log" style="margin-top:10px;"></div>
+
+      <div style="height:12px"></div>
+      <div class="row">
+        <button id="copyLogBtn">Copy Log</button>
+        <button id="clearLogBtn" class="btnGhost">Clear Log</button>
+      </div>
+    </aside>
+  </main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const canvas = $("board");
+  const ctx = canvas.getContext("2d");
+
+  const toastEl = $("toast");
+  const hudEl = $("hud");
+  const statusEl = $("status");
+  const xCountEl = $("xCount");
+  const oCountEl = $("oCount");
+  const moveCountEl = $("moveCount");
+  const logEl = $("log");
+
+  const modeSel = $("mode");
+  const rpsBtn = $("rpsBtn");
+  const resetBtn = $("resetBtn");
+
+  const rpsStatus = $("rpsStatus");
+  const rpsYouEl = $("rpsYou");
+  const rpsAiEl = $("rpsAI");
+  const firstOut = $("firstOut");
+  const rpsResultEl = $("rpsResult");
+  const btnRock = $("btnRock");
+  const btnPaper = $("btnPaper");
+  const btnScissors = $("btnScissors");
+  const skipBtn = $("skipBtn");
+
+  const rpsStage = $("rpsStage");
+  const rpsBurst = $("rpsBurst");
+  const hands = $("hands");
+  const handYou = $("handYou");
+  const handAi = $("handAi");
+
+  const endOverlay = $("endOverlay");
+  const endTitle = $("endTitle");
+  const endText = $("endText");
+  const playAgainBtn = $("playAgainBtn");
+  const closeEndBtn = $("closeEndBtn");
+
+  function toast(msg){
+    toastEl.textContent = msg;
+    toastEl.classList.remove("show");
+    void toastEl.offsetWidth;
+    toastEl.classList.add("show");
+  }
+  function log(msg, cls=""){
+    const line = document.createElement("div");
+    if(cls) line.className = cls;
+    const t = new Date().toLocaleTimeString();
+    line.textContent = `[${t}] ${msg}`;
+    logEl.appendChild(line);
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+  function clamp(n, lo, hi){ return Math.max(lo, Math.min(hi, n)); }
+
+  // ---------- No-tie Flux Tac ----------
+  const state = {
+    board: Array(9).fill(null),
+    turn: "X",
+    running: true,
+    moveCount: 0,
+    qX: [],
+    qO: [],
+    sparks: [],
+  };
+
+  function lines(){
+    return [
+      [0,1,2],[3,4,5],[6,7,8],
+      [0,3,6],[1,4,7],[2,5,8],
+      [0,4,8],[2,4,6]
+    ];
+  }
+  function getWinner(b){
+    for(const [a,c,d] of lines()){
+      if(b[a] && b[a]===b[c] && b[a]===b[d]) return b[a];
+    }
+    return null;
+  }
+
+  // ---------- RPS Gate (must decide first before moves) ----------
+  const gate = {
+    decided: false,
+    first: null,     // "X" or "O"
+    locked: false
+  };
+
+  function setFirst(firstXO, why="RPS"){
+    gate.decided = true;
+    gate.first = firstXO;
+    state.turn = firstXO;
+    rpsStatus.textContent = `Decided by ${why}: ${firstXO} goes first (${firstXO==="X" ? "YOU" : "AI"}).`;
+    firstOut.textContent = `${firstXO} (${firstXO==="X" ? "YOU" : "AI"})`;
+    toast(`${firstXO} goes first!`);
+    log(`First decided: ${firstXO} (${why})`, "warn");
+    updateUI();
+
+    // If AI starts
+    if(modeSel.value === "ai" && state.turn === "O" && state.running){
+      setTimeout(aiMove, 250);
+    }
+  }
+
+  function resetBoard(keepFirst=true){
+    state.board.fill(null);
+    state.qX = [];
+    state.qO = [];
+    state.moveCount = 0;
+    state.running = true;
+
+    if(keepFirst && gate.decided && gate.first){
+      state.turn = gate.first;
+    } else {
+      gate.decided = false;
+      gate.first = null;
+      state.turn = "X";
+      rpsStatus.textContent = "Not decided — play RPS.";
+      firstOut.textContent = "—";
+      rpsYouEl.textContent = "0";
+      rpsAiEl.textContent = "0";
+      rpsResultEl.textContent = "—";
+      handYou.textContent = "✊";
+      handAi.textContent = "✊";
+    }
+
+    endOverlay.classList.remove("show");
+    updateUI();
+    log(`Board reset. keepFirst=${keepFirst}`, "warn");
+  }
+
+  function updateUI(){
+    hudEl.innerHTML = "";
+    const pills = [
+      `Turn: ${state.turn}`,
+      `Mode: ${modeSel.value.toUpperCase()}`,
+      gate.decided ? `First: ${gate.first}` : `First: (RPS not decided)`
+    ];
+    for(const t of pills){
+      const s = document.createElement("span");
+      s.className = "pill";
+      s.textContent = t;
+      hudEl.appendChild(s);
+    }
+
+    xCountEl.textContent = String(state.qX.length);
+    oCountEl.textContent = String(state.qO.length);
+    moveCountEl.textContent = String(state.moveCount);
+
+    const w = getWinner(state.board);
+    statusEl.textContent = w ? `${w} wins!` : (state.running ? `Waiting for ${state.turn}…` : `Game over.`);
+  }
+
+  function cellRect(i){
+    const s = canvas.width;
+    const g = s/3;
+    const x = (i%3)*g;
+    const y = Math.floor(i/3)*g;
+    return { x, y, w:g, h:g, cx:x+g/2, cy:y+g/2 };
+  }
+
+  function sparkAtCell(i, player, evaporate){
+    const { cx, cy } = cellRect(i);
+    const base = (player==="X") ? "rgba(36,246,255,.95)" : "rgba(178,91,255,.95)";
+    const alt  = (player==="X") ? "rgba(125,255,156,.85)" : "rgba(255,210,138,.85)";
+    const n = evaporate ? 22 : 14;
+    for(let k=0;k<n;k++){
+      state.sparks.push({
+        x: cx + (Math.random()*2-1)*18,
+        y: cy + (Math.random()*2-1)*18,
+        r: 3 + Math.random()*5,
+        a: 0.95,
+        c: (k%2===0) ? base : alt
+      });
+    }
+  }
+
+  function placeMark(idx, player){
+    if(!state.running) return false;
+    if(!gate.decided){
+      toast("Play Rock Paper Scissors first!");
+      return false;
+    }
+    if(idx < 0 || idx > 8) return false;
+    if(state.board[idx]) return false;
+
+    const q = (player==="X") ? state.qX : state.qO;
+
+    state.board[idx] = player;
+    q.push(idx);
+    state.moveCount++;
+
+    if(q.length > 3){
+      const old = q.shift();
+      if(old !== undefined && state.board[old] === player){
+        state.board[old] = null;
+        sparkAtCell(old, player, true);
+        log(`${player} placed at ${idx}. Oldest at ${old} evaporated.`, "warn");
+        toast(`${player} EVAP!`);
+      }
+    } else {
+      log(`${player} placed at ${idx}.`, player==="X" ? "good" : "bad");
+    }
+
+    sparkAtCell(idx, player, false);
+
+    const w = getWinner(state.board);
+    if(w){
+      state.running = false;
+      updateUI();
+      showWin(w);
+      return true;
+    }
+
+    state.turn = (player==="X") ? "O" : "X";
+    updateUI();
+    return true;
+  }
+
+  function showWin(winner){
+    endTitle.textContent = "VICTORY SIGNAL";
+    endText.textContent = (modeSel.value === "ai")
+      ? (winner === "X" ? "You outplayed the AI." : "The AI found the winning line.")
+      : `${winner} wins!`;
+    endOverlay.classList.add("show");
+    toast(`${winner} WINS!`);
+    log(`GAME OVER: Winner=${winner}`, "warn");
+  }
+
+  // ---------- AI ----------
+  function cloneState(b, qX, qO){ return { b: b.slice(), qX: qX.slice(), qO: qO.slice() }; }
+  function simPlace(sim, idx, player){
+    if(sim.b[idx]) return false;
+    const q = (player==="X") ? sim.qX : sim.qO;
+    sim.b[idx] = player;
+    q.push(idx);
+    if(q.length > 3){
+      const old = q.shift();
+      if(old !== undefined && sim.b[old] === player) sim.b[old] = null;
+    }
+    return true;
+  }
+  function heuristic(sim){
+    const b = sim.b;
+    let s = 0;
+    if(b[4]==="O") s += 2; if(b[4]==="X") s -= 2;
+    for(const c of [0,2,6,8]){ if(b[c]==="O") s += 1; if(b[c]==="X") s -= 1; }
+    for(const [a,c,d] of lines()){
+      const o = (b[a]==="O") + (b[c]==="O") + (b[d]==="O");
+      const x = (b[a]==="X") + (b[c]==="X") + (b[d]==="X");
+      const e = (b[a]==null) + (b[c]==null) + (b[d]==null);
+      if(o===2 && e===1) s += 3;
+      if(x===2 && e===1) s -= 3;
+      if(o===1 && e===2) s += 1;
+      if(x===1 && e===2) s -= 1;
+    }
+    return s;
+  }
+  function minimax(sim, depth, isMax, alpha, beta){
+    const w = getWinner(sim.b);
+    if(w === "O") return 100 - depth;
+    if(w === "X") return -100 + depth;
+    if(depth >= 4) return heuristic(sim);
+
+    const empties = [];
+    for(let i=0;i<9;i++) if(!sim.b[i]) empties.push(i);
+    if(!empties.length) return heuristic(sim);
+
+    if(isMax){
+      let best = -Infinity;
+      for(const m of empties){
+        const next = cloneState(sim.b, sim.qX, sim.qO);
+        simPlace(next, m, "O");
+        const score = minimax(next, depth+1, false, alpha, beta);
+        best = Math.max(best, score);
+        alpha = Math.max(alpha, best);
+        if(beta <= alpha) break;
+      }
+      return best;
+    } else {
+      let best = Infinity;
+      for(const m of empties){
+        const next = cloneState(sim.b, sim.qX, sim.qO);
+        simPlace(next, m, "X");
+        const score = minimax(next, depth+1, true, alpha, beta);
+        best = Math.min(best, score);
+        beta = Math.min(beta, best);
+        if(beta <= alpha) break;
+      }
+      return best;
+    }
+  }
+  function chooseAiMove(){
+    const empties = [];
+    for(let i=0;i<9;i++) if(!state.board[i]) empties.push(i);
+    if(!empties.length) return null;
+
+    for(const m of empties){
+      const sim = cloneState(state.board, state.qX, state.qO);
+      simPlace(sim, m, "O");
+      if(getWinner(sim.b) === "O") return m;
+    }
+    for(const m of empties){
+      const sim = cloneState(state.board, state.qX, state.qO);
+      simPlace(sim, m, "X");
+      if(getWinner(sim.b) === "X") return m;
+    }
+
+    let best = null, bestScore = -Infinity;
+    for(const m of empties){
+      const sim = cloneState(state.board, state.qX, state.qO);
+      simPlace(sim, m, "O");
+      const score = minimax(sim, 0, false, -Infinity, Infinity);
+      if(score > bestScore){ bestScore = score; best = m; }
+    }
+    return best;
+  }
+  function aiMove(){
+    if(!state.running) return;
+    if(modeSel.value !== "ai") return;
+    if(state.turn !== "O") return;
+
+    setTimeout(() => {
+      const m = chooseAiMove();
+      if(m !== null) placeMark(m, "O");
+    }, 220);
+  }
+
+  // ---------- Drawing ----------
+  function fitCanvas(){
+    const css = canvas.getBoundingClientRect();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const size = Math.max(360, Math.floor(Math.min(css.width, css.height) * dpr));
+    if(canvas.width !== size || canvas.height !== size){
+      canvas.width = size; canvas.height = size;
+    }
+  }
+  window.addEventListener("resize", () => { fitCanvas(); toast("Resized."); });
+
+  function glowStroke(color, blur, width){
+    ctx.shadowColor = color;
+    ctx.shadowBlur = blur;
+    ctx.lineWidth = width;
+    ctx.strokeStyle = color;
+  }
+
+  function drawMark(player, cx, cy, r, t){
+    const isX = player === "X";
+    const color = isX ? "rgba(36,246,255,.85)" : "rgba(178,91,255,.85)";
+    ctx.save();
+    ctx.translate(cx, cy);
+    const wob = 0.6*Math.sin(t*0.004 + (isX?0:1.7));
+    ctx.rotate(wob * 0.02);
+
+    if(isX){
+      ctx.beginPath();
+      glowStroke(color, 22, 10);
+      ctx.moveTo(-r, -r); ctx.lineTo(r, r);
+      ctx.moveTo(r, -r); ctx.lineTo(-r, r);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "rgba(245,250,255,.55)";
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      glowStroke(color, 22, 10);
+      ctx.arc(0,0,r,0,Math.PI*2);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "rgba(245,250,255,.50)";
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawBoard(t){
+    const s = canvas.width;
+    const g = s/3;
+    ctx.clearRect(0,0,s,s);
+
+    // background
+    const pulse = 0.35 + 0.25*Math.sin(t*0.0022);
+    const grad = ctx.createRadialGradient(s*0.5,s*0.5,s*0.12,s*0.5,s*0.5,s*0.85);
+    grad.addColorStop(0, `rgba(36,246,255,${0.10 + pulse*0.06})`);
+    grad.addColorStop(0.6, `rgba(178,91,255,${0.08 + pulse*0.05})`);
+    grad.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = "rgba(0,0,0,.35)";
+    ctx.fillRect(0,0,s,s);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0,0,s,s);
+
+    // grid
+    ctx.save();
+    ctx.beginPath();
+    glowStroke("rgba(255,255,255,.22)", 18, 7);
+    for(let i=1;i<=2;i++){
+      ctx.moveTo(i*g, 18); ctx.lineTo(i*g, s-18);
+      ctx.moveTo(18, i*g); ctx.lineTo(s-18, i*g);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // marks
+    for(let i=0;i<9;i++){
+      const v = state.board[i];
+      if(!v) continue;
+      const { cx, cy } = cellRect(i);
+      drawMark(v, cx, cy, g*0.27, t);
+    }
+
+    // sparks
+    for(const p of state.sparks){
+      p.a *= 0.92; p.r *= 0.98;
+      ctx.save();
+      ctx.globalAlpha = p.a;
+      ctx.beginPath();
+      ctx.fillStyle = p.c;
+      ctx.shadowColor = p.c;
+      ctx.shadowBlur = 18;
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+    }
+    state.sparks = state.sparks.filter(p => p.a > 0.04);
+
+    // "LOCKED" hint if RPS not done
+    if(!gate.decided){
+      ctx.save();
+      ctx.fillStyle = "rgba(245,250,255,.90)";
+      ctx.shadowColor = "rgba(255,210,138,.25)";
+      ctx.shadowBlur = 18;
+      ctx.font = `900 ${Math.max(18, Math.floor(s*0.05))}px system-ui`;
+      ctx.textAlign = "center";
+      ctx.fillText("PLAY RPS TO START", s/2, s/2);
+      ctx.restore();
+    }
+  }
+
+  function idxFromPoint(x,y){
+    const g = canvas.width/3;
+    const col = Math.floor(x/g);
+    const row = Math.floor(y/g);
+    const idx = row*3 + col;
+    if(idx < 0 || idx > 8) return null;
+    return idx;
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = canvas.width / rect.width;
+    const x = (e.clientX - rect.left) * dpr;
+    const y = (e.clientY - rect.top) * dpr;
+    const idx = idxFromPoint(x,y);
+    if(idx === null) return;
+
+    if(!state.running){ toast("Game over — play again."); return; }
+
+    if(modeSel.value === "ai"){
+      // you are X, AI is O
+      if(state.turn !== "X"){ toast("Wait — AI is thinking."); return; }
+      const ok = placeMark(idx, "X");
+      if(ok && state.running) aiMove();
+    } else {
+      // PvP
+      placeMark(idx, state.turn);
+    }
+  });
+
+  // ---------- RPS (animated, decides first) ----------
+  function emojiForPick(p){
+    if(p==="rock") return "🪨";
+    if(p==="paper") return "📄";
+    return "✂️";
+  }
+  function rpsOutcome(you, ai){
+    if(you === ai) return "tie";
+    if(
+      (you==="rock" && ai==="scissors") ||
+      (you==="paper" && ai==="rock") ||
+      (you==="scissors" && ai==="paper")
+    ) return "win";
+    return "lose";
+  }
+  function aiPick(){
+    const opts = ["rock","paper","scissors"];
+    return opts[Math.floor(Math.random()*3)];
+  }
+
+  const rps = { locked:false };
+
+  function lockRps(lock){
+    rps.locked = lock;
+    btnRock.disabled = lock;
+    btnPaper.disabled = lock;
+    btnScissors.disabled = lock;
+    skipBtn.disabled = lock;
+  }
+
+  function playRps(youPick){
+    if(rps.locked) return;
+    lockRps(true);
+
+    const ai = aiPick();
+    hands.classList.add("shake");
+    rpsStage.classList.add("shake");
+    handYou.textContent = "✊";
+    handAi.textContent = "✊";
+    rpsResultEl.textContent = "Shaking…";
+
+    setTimeout(() => {
+      hands.classList.remove("shake");
+      rpsStage.classList.remove("shake");
+      handYou.textContent = emojiForPick(youPick);
+      handAi.textContent = emojiForPick(ai);
+
+      rpsBurst.classList.remove("go");
+      void rpsBurst.offsetWidth;
+      rpsBurst.classList.add("go");
+
+      const out = rpsOutcome(youPick, ai);
+      if(out === "tie"){
+        rpsResultEl.textContent = "TIE — pick again!";
+        toast("Tie! Again!");
+        log(`RPS tie: you=${youPick}, ai=${ai}`, "warn");
+        lockRps(false);
+        return;
+      }
+      if(out === "win"){
+        rpsYouEl.textContent = "1";
+        rpsAiEl.textContent = "0";
+        rpsResultEl.textContent = "YOU WIN — you go first!";
+        toast("RPS WIN!");
+        log(`RPS win: you=${youPick}, ai=${ai}`, "good");
+        setTimeout(() => { setFirst("X"); lockRps(false); }, 450);
+        return;
+      } else {
+        rpsYouEl.textContent = "0";
+        rpsAiEl.textContent = "1";
+        rpsResultEl.textContent = "AI WINS — AI goes first!";
+        toast("RPS LOST!");
+        log(`RPS lose: you=${youPick}, ai=${ai}`, "bad");
+        setTimeout(() => { setFirst("O"); lockRps(false); }, 450);
+        return;
+      }
+    }, 1050);
+  }
+
+  btnRock.addEventListener("click", () => playRps("rock"));
+  btnPaper.addEventListener("click", () => playRps("paper"));
+  btnScissors.addEventListener("click", () => playRps("scissors"));
+
+  skipBtn.addEventListener("click", () => {
+    if(rps.locked) return;
+    const who = Math.random() < 0.5 ? "X" : "O";
+    toast("Skipped — random first.");
+    log("RPS skipped; random first selected.", "warn");
+    setFirst(who, "RANDOM");
+  });
+
+  rpsBtn.addEventListener("click", () => {
+    // reset first decision and board, then re-do RPS
+    resetBoard(false);
+    toast("RPS reset — choose again.");
+    log("RPS reset by user.", "warn");
+  });
+
+  resetBtn.addEventListener("click", () => {
+    resetBoard(true);
+    toast("Board reset.");
+  });
+
+  // ---------- End overlay buttons ----------
+  playAgainBtn.addEventListener("click", () => {
+    endOverlay.classList.remove("show");
+    resetBoard(false);
+    toast("Play RPS to start!");
+  });
+  closeEndBtn.addEventListener("click", () => endOverlay.classList.remove("show"));
+
+  // ---------- Log controls ----------
+  $("copyLogBtn").addEventListener("click", async () => {
+    try{
+      const text = Array.from(logEl.children).map(d => d.textContent).join("\n");
+      await navigator.clipboard.writeText(text);
+      toast("Log copied!");
+      log("Log copied to clipboard.", "good");
+    }catch{
+      toast("Clipboard blocked — copy manually.");
+      log("Clipboard blocked by browser settings.", "warn");
+    }
+  });
+  $("clearLogBtn").addEventListener("click", () => { logEl.innerHTML = ""; toast("Log cleared."); });
+
+  modeSel.addEventListener("change", () => {
+    resetBoard(false);
+    toast("Mode changed — play RPS again.");
+  });
+
+  // ---------- Render loop ----------
+  function loop(t){
+    fitCanvas();
+    drawBoard(t);
+    requestAnimationFrame(loop);
+  }
+
+  // Start state: board visible, but locked until RPS
+  updateUI();
+  toast("Board ready — play RPS to begin.");
+  log("Loaded. Board visible. Awaiting RPS to decide first.", "warn");
+  requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>
